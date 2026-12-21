@@ -1,0 +1,6 @@
+{
+  "name": "freshers-crown-voting-static",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zero-build static HTML/CSS/JS + Vercel Serverless Functions voting app for Freshers' Night (Supabase REST backend)."
+}

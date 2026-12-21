@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Winners | Freshers' Night</title>
+  <link rel="stylesheet" href="/assets/css/style.css" />
+</head>
+<body>
+  <main class="page glow-strong results-wrap">
+    <div class="container container-sm">
+      <a href="/" class="gold text-xs" style="letter-spacing:0.15em;">← FRESHERS' NIGHT</a>
+      <p class="eyebrow eyebrow-wide mt-12">THE MOMENT WE'VE BEEN WAITING FOR</p>
+      <h1 class="serif mt-4" style="font-size:clamp(2.6rem,7vw,4.5rem);">The Crowns</h1>
+      <h2 class="serif gold mt-2" style="font-size:clamp(2rem,5vw,2.7rem);">Have Been Awarded.</h2>
+
+      <div id="results-area" class="mt-12">
+        <div class="panel status-box">
+          <div class="gold" style="font-size:46px;">♛</div>
+          <p class="text-lg mt-4">Loading results...</p>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="/assets/js/common.js"></script>
+  <script>
+    (async function () {
+      const area = document.getElementById("results-area");
+      const { apiJson, safeUrl, el } = window.FC;
+
+      function renderWaiting(note) {
+        area.innerHTML = "";
+        area.appendChild(
+          el("div", { className: "panel status-box", style: "padding:32px;" }, [
+            el("div", { className: "gold", style: "font-size:48px;", text: "♛" }),
+            el("p", { className: "text-lg mt-4", text: "The crown awaits..." }),
+            el("p", { className: "muted text-sm mt-2", text: note })
+          ])
+        );
+      }
+
+      try {
+        const data = await apiJson("/api/public/results");
+        if (!data.announced || !Array.isArray(data.winners) || data.winners.length === 0) {
+          renderWaiting("The host has not announced the winners yet. Check back soon.");
+          return;
+        }
+        const grid = el("div", { className: "grid-2" });
+        for (const w of data.winners) {
+          const imgUrl = safeUrl(w.photo_url);
+          const children = [
+            el("div", { className: "gold", style: "font-size:48px;", text: "♛" }),
+            el("p", {
+              className: "eyebrow mt-4",
+              text: w.category === "mister" ? "MISTER FRESHERS" : "MISS FRESHERS"
+            })
+          ];
+          if (imgUrl) {
+            children.push(el("img", { src: imgUrl, alt: w.candidate_name, className: "winner-photo" }));
+          }
+          children.push(
+            el("h2", { className: "serif mt-5", style: "font-size:30px;", text: w.candidate_name }),
+            el("p", { className: "muted text-xs mt-2", style: "letter-spacing:0.2em;", text: "WINNER" })
+          );
+          grid.appendChild(el("div", { className: "panel winner-card" }, children));
+        }
+        area.innerHTML = "";
+        area.appendChild(grid);
+      } catch {
+        renderWaiting("Could not load announcement right now. Please refresh shortly.");
+      }
+    })();
+  </script>
+</body>
+</html>

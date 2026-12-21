@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Host Login | Freshers' Night</title>
+  <link rel="stylesheet" href="/assets/css/style.css" />
+</head>
+<body>
+  <main class="center-screen">
+    <div class="panel login-card">
+      <p class="eyebrow" style="letter-spacing:0.2em;">HOST ACCESS</p>
+      <h1 class="serif mt-3" style="font-size:30px;">Admin Login</h1>
+      <p class="muted text-sm mt-2 mb-6">Sign in with the host account configured for this event.</p>
+
+      <form id="login-form">
+        <label class="label" for="email">Email</label>
+        <input id="email" class="field mb-4" type="email" autocomplete="username" required />
+
+        <label class="label" for="password">Password</label>
+        <input id="password" class="field mb-4" type="password" autocomplete="current-password" required />
+
+        <p id="login-err" class="text-danger text-sm mb-3 hidden" role="alert"></p>
+
+        <button id="login-btn" type="submit" class="btn btn-gold btn-full">Sign in</button>
+      </form>
+
+      <a href="/" class="muted text-xs" style="display:block;margin-top:24px;">← Back to public website</a>
+    </div>
+  </main>
+
+  <script src="/assets/js/common.js"></script>
+  <script>
+    (function () {
+      const form = document.getElementById("login-form");
+      const emailEl = document.getElementById("email");
+      const passEl = document.getElementById("password");
+      const errEl = document.getElementById("login-err");
+      const btn = document.getElementById("login-btn");
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        errEl.classList.add("hidden");
+        btn.disabled = true;
+        btn.textContent = "Signing in...";
+        try {
+          await window.FC.apiJson("/api/admin/login", {
+            method: "POST",
+            body: { email: emailEl.value.trim(), password: passEl.value }
+          });
+          window.location.href = "/admin/dashboard";
+        } catch (err) {
+          errEl.textContent = err.message || "Login failed. Check your credentials.";
+          errEl.classList.remove("hidden");
+          btn.disabled = false;
+          btn.textContent = "Sign in";
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

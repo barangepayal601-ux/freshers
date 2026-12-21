@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Freshers' Night | Crown Voting</title>
+  <meta name="description" content="Vote for Mister and Miss Freshers." />
+  <link rel="stylesheet" href="/assets/css/style.css" />
+</head>
+<body>
+  <main class="page">
+    <div class="glow-top"></div>
+
+    <div class="container">
+      <nav class="nav">
+        <div class="brand" id="event-brand">♛ FRESHERS' NIGHT</div>
+        <a class="nav-link" href="/admin/login">HOST LOGIN</a>
+      </nav>
+    </div>
+
+    <section class="hero">
+      <div class="panel badge">✦ THE OFFICIAL FRESHERS' AWARDS</div>
+      <p class="eyebrow eyebrow-wide mt-6">YOUR VOTE. THEIR MOMENT.</p>
+      <h1 class="serif hero-title">WHO DESERVES<br /><span class="gold">THE CROWN?</span></h1>
+      <p class="muted hero-lead">
+        Eight finalists. Two crowns. Make your choice count. Cast your vote for Mister and Miss Freshers.
+      </p>
+
+      <div class="grid-2 mt-12">
+        <div class="panel card-hover category-card">
+          <div class="category-icon">♛</div>
+          <h2 class="serif" style="font-size:26px;">MISTER FRESHERS</h2>
+          <p class="muted text-sm mt-2">4 male finalists</p>
+        </div>
+        <div class="panel card-hover category-card">
+          <div class="category-icon">♕</div>
+          <h2 class="serif" style="font-size:26px;">MISS FRESHERS</h2>
+          <p class="muted text-sm mt-2">4 female finalists</p>
+        </div>
+      </div>
+
+      <div class="panel status-box" id="status-box">
+        <p class="text-lg" style="font-weight:600;">Checking voting status...</p>
+        <p class="muted text-sm mt-2">Please wait a moment.</p>
+      </div>
+
+      <div class="trust-line">
+        <span class="gold">🛡</span>
+        <span>Private voting · One code per voter · Results hidden until announcement</span>
+      </div>
+    </section>
+  </main>
+
+  <script src="/assets/js/common.js"></script>
+  <script>
+    (async function () {
+      const box = document.getElementById("status-box");
+      const brand = document.getElementById("event-brand");
+      const { apiJson, el } = window.FC;
+      try {
+        const data = await apiJson("/api/public/status");
+        if (data.event_title) {
+          brand.textContent = "♛ " + data.event_title;
+        }
+        box.innerHTML = "";
+        if (data.results_announced) {
+          box.append(
+            el("p", { className: "gold", style: "font-weight:700;", text: "THE CROWNS HAVE BEEN AWARDED" }),
+            el("a", { href: "/results", className: "btn btn-gold mt-4", text: "View the winners" })
+          );
+        } else if (data.voting_open) {
+          box.append(
+            el("p", { className: "text-lg", style: "font-weight:600;", text: "Voting is now open" }),
+            el("p", { className: "muted text-sm mt-2", text: "Use the unique voting code given to you by the host." }),
+            el("a", { href: "/vote", className: "btn btn-gold mt-5", text: "Cast your vote" })
+          );
+        } else {
+          box.append(
+            el("p", { className: "text-lg", style: "font-weight:600;", text: "The crown awaits..." }),
+            el("p", { className: "muted text-sm mt-2", text: "Voting is not open yet. Please wait for the host." })
+          );
+        }
+      } catch {
+        box.innerHTML = "";
+        box.append(
+          el("p", { className: "text-lg", style: "font-weight:600;", text: "The crown awaits..." }),
+          el("p", { className: "muted text-sm mt-2", text: "Could not connect to the live voting service yet. Deploy on Vercel with Supabase credentials to activate." })
+        );
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Event Dashboard | Freshers' Night</title>
+  <link rel="stylesheet" href="/assets/css/style.css" />
+</head>
+<body>
+  <main class="page dash-wrap">
+    <div class="container">
+      <div class="dash-head no-print">
+        <div>
+          <p class="eyebrow" style="letter-spacing:0.2em;">PRIVATE HOST AREA</p>
+          <h1 class="serif mt-2" style="font-size:32px;">Event Dashboard</h1>
+        </div>
+        <form action="/api/admin/logout" method="post">
+          <button type="submit" class="btn btn-outline">Sign out</button>
+        </form>
+      </div>
+
+      <div id="dash-loading" class="panel section-card">
+        <p class="muted text-sm">Verifying host session...</p>
+      </div>
+
+      <div id="dash-content" class="hidden">
+        <div class="grid-3 no-print">
+          <div class="panel stat-card">
+            <p class="muted text-xs" style="letter-spacing:0.12em;">VOTES SUBMITTED</p>
+            <p class="stat-value" id="stat-votes">0</p>
+            <button type="button" id="refresh-results-link" class="btn-link-gold">Refresh private results ↻</button>
+          </div>
+          <div class="panel stat-card">
+            <p class="muted text-xs" style="letter-spacing:0.12em;">VOTING STATUS</p>
+            <p class="stat-text" id="stat-open">CLOSED</p>
+            <button type="button" id="toggle-voting-btn" class="btn btn-gold mt-3">Open voting</button>
+          </div>
+          <div class="panel stat-card">
+            <p class="muted text-xs" style="letter-spacing:0.12em;">PUBLIC ANNOUNCEMENT</p>
+            <p class="stat-text" id="stat-announced">NOT ANNOUNCED</p>
+            <button type="button" id="announce-btn" class="btn btn-outline mt-3">Announce winners</button>
+          </div>
+        </div>
+
+        <div id="dash-msg" class="panel msg-banner hidden no-print" role="status"></div>
+
+        <section class="panel section-card no-print">
+          <h2 class="serif mb-4" style="font-size:24px;" id="finalists-heading">Manage finalists (0/8)</h2>
+          <form id="add-candidate-form" class="form-row">
+            <input id="cand-name" class="field" placeholder="Candidate full name" required maxlength="80" />
+            <select id="cand-cat" class="field">
+              <option value="mister">Mister (boy)</option>
+              <option value="miss">Miss (girl)</option>
+            </select>
+            <input id="cand-photo" class="field" placeholder="Photo URL (optional, https://...)" />
+            <button type="submit" class="btn btn-gold">Add finalist</button>
+          </form>
+          <div id="candidates-list" class="grid-2 mt-5"></div>
+          <p class="muted text-xs mt-4">
+            Add exactly four candidates per category before opening voting. Candidate editing is done by deleting and re-adding before voting.
+          </p>
+        </section>
+
+        <section class="panel section-card">
+          <div class="flex-between">
+            <div>
+              <h2 class="serif" style="font-size:24px;">Voter access codes</h2>
+              <p class="muted text-sm mt-2" id="unused-codes-note">Generate 40 single-use codes for your classmates.</p>
+            </div>
+            <button type="button" id="gen-codes-btn" class="btn btn-gold no-print">Generate 40 codes</button>
+          </div>
+          <div id="codes-area" class="hidden">
+            <div id="codes-grid" class="codes-grid"></div>
+            <div class="flex-between mt-4 no-print" style="justify-content:flex-start;">
+              <button type="button" id="copy-codes-btn" class="btn btn-outline">Copy all codes</button>
+              <button type="button" id="print-codes-btn" class="btn btn-outline">Print codes</button>
+            </div>
+            <p class="muted text-xs mt-2 no-print">Save or print these now. They are displayed only once.</p>
+          </div>
+        </section>
+
+        <section class="panel section-card no-print">
+          <div class="flex-between">
+            <h2 class="serif" style="font-size:24px;">Private vote counts</h2>
+            <button type="button" id="refresh-results-btn" class="btn btn-outline">Refresh results</button>
+          </div>
+          <div id="results-area" class="mt-4">
+            <p class="muted text-sm">Press Refresh results to view counts. Only this host dashboard can access them.</p>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script src="/assets/js/common.js"></script>
+  <script>
+    (function () {
+      const { apiJson, el } = window.FC;
+
+      const loadingEl = document.getElementById("dash-loading");
+      const contentEl = document.getElementById("dash-content");
+      const msgEl = document.getElementById("dash-msg");
+      const statVotes = document.getElementById("stat-votes");
+      const statOpen = document.getElementById("stat-open");
+      const statAnnounced = document.getElementById("stat-announced");
+      const toggleBtn = document.getElementById("toggle-voting-btn");
+      const announceBtn = document.getElementById("announce-btn");
+      const finalistsHeading = document.getElementById("finalists-heading");
+      const candidatesList = document.getElementById("candidates-list");
+      const unusedNote = document.getElementById("unused-codes-note");
+      const genCodesBtn = document.getElementById("gen-codes-btn");
+      const codesArea = document.getElementById("codes-area");
+      const codesGrid = document.getElementById("codes-grid");
+      const copyCodesBtn = document.getElementById("copy-codes-btn");
+      const printCodesBtn = document.getElementById("print-codes-btn");
+      const resultsArea = document.getElementById("results-area");
+
+      let state = {
+        candidates: [],
+        voting_open: false,
+        results_announced: false,
+        totalVotes: 0,
+        unusedCodes: 0
+      };
+      let generatedCodes = [];
+
+      function showMsg(text, isError) {
+        msgEl.textContent = text;
+        msgEl.classList.toggle("error", !!isError);
+        msgEl.classList.remove("hidden");
+      }
+
+      function handleAuthError(err) {
+        if (err && err.status === 401) {
+          window.location.href = "/admin/login";
+          return true;
+        }
+        return false;
+      }
+
+      function renderState() {
+        statVotes.textContent = String(state.totalVotes || 0);
+        statOpen.textContent = state.voting_open ? "OPEN" : "CLOSED";
+        toggleBtn.textContent = state.voting_open ? "Close voting" : "Open voting";
+        statAnnounced.textContent = state.results_announced ? "ANNOUNCED" : "NOT ANNOUNCED";
+        announceBtn.disabled = state.results_announced || state.voting_open;
+        genCodesBtn.disabled = state.voting_open;
+        unusedNote.textContent =
+          "Generate 40 single-use codes for your classmates. Unused codes currently in database: " +
+          String(state.unusedCodes || 0) + ".";
+
+        const cands = state.candidates || [];
+        const misterCount = cands.filter((c) => c.category === "mister").length;
+        const missCount = cands.filter((c) => c.category === "miss").length;
+        finalistsHeading.textContent =
+          "Manage finalists (" + cands.length + "/8 · " + misterCount + " Mister, " + missCount + " Miss)";
+
+        candidatesList.innerHTML = "";
+        if (cands.length === 0) {
+          candidatesList.appendChild(el("p", { className: "muted text-sm", text: "No finalists added yet." }));
+          return;
+        }
+        for (const c of cands) {
+          const item = el("div", { className: "panel finalist-item" }, [
+            el("div", {}, [
+              el("p", { style: "font-weight:600;", text: c.name }),
+              el("p", {
+                className: "muted text-xs",
+                text: c.category === "mister" ? "Mister Freshers" : "Miss Freshers"
+              })
+            ]),
+            el("button", {
+              type: "button",
+              className: "btn-link-danger",
+              text: "Delete",
+              onClick: () => deleteCandidate(c.id)
+            })
+          ]);
+          candidatesList.appendChild(item);
+        }
+      }
+
+      function renderResults(results, totalVotes) {
+        state.totalVotes = totalVotes;
+        statVotes.textContent = String(totalVotes);
+        resultsArea.innerHTML = "";
+        if (!Array.isArray(results) || results.length === 0) {
+          resultsArea.appendChild(el("p", { className: "muted text-sm", text: "No finalists or votes yet." }));
+          return;
+        }
+        for (const cat of ["mister", "miss"]) {
+          const block = el("div", { className: "mt-5" }, [
+            el("h3", {
+              className: "gold mb-3",
+              text: cat === "mister" ? "Mister Freshers" : "Miss Freshers"
+            })
+          ]);
+          for (const r of results.filter((x) => x.category === cat)) {
+            block.appendChild(
+              el("div", { className: "bar-row" }, [
+                el("div", { className: "bar-head" }, [
+                  el("span", { text: r.name }),
+                  el("strong", { text: String(r.votes) + " (" + String(r.percentage) + "%)" })
+                ]),
+                el("div", { className: "bar-track" }, [
+                  el("div", {
+                    className: "bar-fill gold-bg",
+                    style: "width:" + String(Math.max(0, Math.min(100, r.percentage || 0))) + "%;"
+                  })
+                ])
+              ])
+            );
+          }
+          resultsArea.appendChild(block);
+        }
+      }
+
+      async function deleteCandidate(id) {
+        if (!confirm("Delete this finalist?")) return;
+        try {
+          const d = await apiJson("/api/admin/candidates", {
+            method: "POST",
+            body: { delete_id: id }
+          });
+          state.candidates = d.candidates || [];
+          renderState();
+          showMsg("Finalist deleted.");
+        } catch (err) {
+          if (handleAuthError(err)) return;
+          showMsg(err.message, true);
+        }
+      }
+
+      document.getElementById("add-candidate-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const nameEl = document.getElementById("cand-name");
+        const catEl = document.getElementById("cand-cat");
+        const photoEl = document.getElementById("cand-photo");
+        try {
+          const d = await apiJson("/api/admin/candidates", {
+            method: "POST",
+            body: {
+              name: nameEl.value.trim(),
+              category: catEl.value,
+              photo_url: photoEl.value.trim() || null
+            }
+          });
+          state.candidates = d.candidates || [];
+          nameEl.value = "";
+          photoEl.value = "";
+          renderState();
+          showMsg("Finalist added.");
+        } catch (err) {
+          if (handleAuthError(err)) return;
+          showMsg(err.message, true);
+        }
+      });
+
+      toggleBtn.addEventListener("click", async () => {
+        try {
+          const d = await apiJson("/api/admin/event", {
+            method: "POST",
+            body: { voting_open: !state.voting_open }
+          });
+          state.voting_open = !!d.voting_open;
+          renderState();
+          showMsg(state.voting_open ? "Voting opened." : "Voting closed.");
+        } catch (err) {
+          if (handleAuthError(err)) return;
+          showMsg(err.message, true);
+        }
+      });
+
+      genCodesBtn.addEventListener("click", async () => {
+        if (!confirm("Generate 40 new one-time voting codes?")) return;
+        try {
+          const d = await apiJson("/api/admin/codes", {
+            method: "POST",
+            body: { count: 40 }
+          });
+          generatedCodes = d.codes || [];
+          state.unusedCodes = (state.unusedCodes || 0) + generatedCodes.length;
+          codesGrid.innerHTML = "";
+          for (const code of generatedCodes) {
+            codesGrid.appendChild(el("div", { className: "code-chip", text: code }));
+          }
+          codesArea.classList.remove("hidden");
+          renderState();
+          showMsg("40 new one-time codes generated. Copy or print them now; they will not be shown again.");
+        } catch (err) {
+          if (handleAuthError(err)) return;
+          showMsg(err.message, true);
+        }
+      });
+
+      copyCodesBtn.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(generatedCodes.join("\n"));
+          showMsg("All 40 codes copied to clipboard.");
+        } catch {
+          showMsg("Could not copy automatically. Please select and copy the codes.", true);
+        }
+      });
+
+      printCodesBtn.addEventListener("click", () => window.print());
+
+      async function loadResults() {
+        try {
+          const d = await apiJson("/api/admin/results");
+          renderResults(d.results || [], d.totalVotes || 0);
+        } catch (err) {
+          if (handleAuthError(err)) return;
+          showMsg(err.message, true);
+        }
+      }
+
+      document.getElementById("refresh-results-btn").addEventListener("click", loadResults);
+      document.getElementById("refresh-results-link").addEventListener("click", loadResults);
+
+      announceBtn.addEventListener("click", async () => {
+        if (!confirm("Announce the winners publicly? This cannot be undone from this dashboard.")) return;
+        try {
+          await apiJson("/api/admin/announce", { method: "POST", body: {} });
+          state.results_announced = true;
+          renderState();
+          showMsg("Winners announced publicly.");
+        } catch (err) {
+          if (handleAuthError(err)) return;
+          showMsg(err.message, true);
+        }
+      });
+
+      apiJson("/api/admin/state")
+        .then((d) => {
+          state = d;
+          loadingEl.classList.add("hidden");
+          contentEl.classList.remove("hidden");
+          renderState();
+        })
+        .catch((err) => {
+          if (handleAuthError(err)) return;
+          loadingEl.innerHTML = "";
+          loadingEl.appendChild(
+            el("p", {
+              className: "text-danger text-sm",
+              text: err.message || "Could not load dashboard."
+            })
+          );
+        });
+    })();
+  </script>
+</body>
+</html>

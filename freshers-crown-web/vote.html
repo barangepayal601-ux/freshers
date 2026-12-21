@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cast Your Vote | Freshers' Night</title>
+  <link rel="stylesheet" href="/assets/css/style.css" />
+</head>
+<body>
+  <main class="page glow-soft vote-wrap">
+    <div class="container container-sm">
+      <a href="/" class="gold text-xs" style="letter-spacing:0.15em;">← FRESHERS' NIGHT</a>
+
+      <header class="vote-header">
+        <p class="eyebrow">MAKE YOUR VOICE COUNT</p>
+        <h1 class="serif mt-3" style="font-size:clamp(2.2rem,5vw,3.1rem);">Cast Your Vote</h1>
+        <p class="muted mt-3">Choose one finalist in each category.</p>
+      </header>
+
+      <div id="vote-done" class="panel done-box hidden">
+        <div class="gold" style="font-size:48px;">♛</div>
+        <h2 class="serif mt-4" style="font-size:30px;">Your vote is locked in!</h2>
+        <p class="muted mt-3">Thank you for participating. Your voting code can no longer be used.</p>
+        <a href="/" class="btn btn-outline mt-6">Back to home</a>
+      </div>
+
+      <form id="vote-form" class="panel vote-form">
+        <label class="label" for="code-input">Your unique voting code</label>
+        <input
+          id="code-input"
+          class="field mb-8"
+          type="text"
+          placeholder="Enter the code provided by the host"
+          autocomplete="off"
+          maxlength="32"
+          required
+        />
+
+        <section class="vote-group">
+          <div class="vote-group-head">
+            <h2 class="serif" style="font-size:24px;">Mister Freshers</h2>
+            <span class="gold text-xs" style="letter-spacing:0.1em;">SELECT ONE</span>
+          </div>
+          <div id="mister-grid" class="grid-4">
+            <p class="muted text-sm">Loading finalists...</p>
+          </div>
+        </section>
+
+        <section class="vote-group">
+          <div class="vote-group-head">
+            <h2 class="serif" style="font-size:24px;">Miss Freshers</h2>
+            <span class="gold text-xs" style="letter-spacing:0.1em;">SELECT ONE</span>
+          </div>
+          <div id="miss-grid" class="grid-4">
+            <p class="muted text-sm">Loading finalists...</p>
+          </div>
+        </section>
+
+        <p id="vote-msg" role="alert" class="text-danger text-sm mb-4 hidden"></p>
+
+        <button id="submit-btn" type="submit" class="btn btn-gold btn-full" disabled>
+          Submit both votes
+        </button>
+        <p class="muted text-xs text-center mt-4">
+          Your choices are confidential. Vote totals are visible only to the event host.
+        </p>
+      </form>
+    </div>
+  </main>
+
+  <script src="/assets/js/common.js"></script>
+  <script>
+    (function () {
+      const { apiJson, safeUrl, el } = window.FC;
+      const codeInput = document.getElementById("code-input");
+      const misterGrid = document.getElementById("mister-grid");
+      const missGrid = document.getElementById("miss-grid");
+      const msgEl = document.getElementById("vote-msg");
+      const submitBtn = document.getElementById("submit-btn");
+      const form = document.getElementById("vote-form");
+      const doneBox = document.getElementById("vote-done");
+
+      let candidates = [];
+      let misterId = "";
+      let missId = "";
+      let busy = false;
+
+      function showError(text) {
+        msgEl.textContent = text || "";
+        msgEl.classList.toggle("hidden", !text);
+      }
+
+      function updateBtn() {
+        submitBtn.disabled = busy || !codeInput.value.trim() || !misterId || !missId;
+        submitBtn.textContent = busy ? "Submitting securely..." : "Submit both votes";
+      }
+
+      function renderGroup(container, category, selectedId, onSelect) {
+        container.innerHTML = "";
+        const list = candidates.filter((c) => c.category === category);
+        if (list.length === 0) {
+          container.appendChild(el("p", { className: "muted text-sm", text: "No finalists available." }));
+          return;
+        }
+        for (const c of list) {
+          const isSelected = selectedId === c.id;
+          const imgUrl = safeUrl(c.photo_url);
+          const media = el(
+            "div",
+            { className: "candidate-media" },
+            [
+              imgUrl
+                ? el("img", { src: imgUrl, alt: c.name })
+                : el("span", { className: "gold", style: "font-size:36px;", text: "♛" })
+            ]
+          );
+          const body = el("div", { className: "candidate-body" }, [
+            el("p", { className: "candidate-name", text: c.name }),
+            el("p", { className: "candidate-sub", text: isSelected ? "✓ Selected" : "Tap to select" })
+          ]);
+          const card = el(
+            "button",
+            {
+              type: "button",
+              className: "panel card-hover candidate-card" + (isSelected ? " selected" : ""),
+              onClick: () => onSelect(c.id)
+            },
+            [media, body]
+          );
+          container.appendChild(card);
+        }
+      }
+
+      function renderAll() {
+        renderGroup(misterGrid, "mister", misterId, (id) => {
+          misterId = id;
+          renderAll();
+          updateBtn();
+        });
+        renderGroup(missGrid, "miss", missId, (id) => {
+          missId = id;
+          renderAll();
+          updateBtn();
+        });
+      }
+
+      codeInput.addEventListener("input", () => {
+        codeInput.value = codeInput.value.toUpperCase();
+        updateBtn();
+      });
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        showError("");
+        busy = true;
+        updateBtn();
+        try {
+          await apiJson("/api/vote", {
+            method: "POST",
+            body: {
+              code: codeInput.value.trim(),
+              misterCandidateId: misterId,
+              missCandidateId: missId
+            }
+          });
+          form.classList.add("hidden");
+          doneBox.classList.remove("hidden");
+        } catch (err) {
+          showError(err.message || "Something went wrong.");
+        } finally {
+          busy = false;
+          updateBtn();
+        }
+      });
+
+      apiJson("/api/public/candidates")
+        .then((d) => {
+          candidates = d.candidates || [];
+          renderAll();
+        })
+        .catch((err) => {
+          misterGrid.innerHTML = "";
+          missGrid.innerHTML = "";
+          showError(err.message || "Could not load finalists. Voting may not be open yet.");
+        });
+    })();
+  </script>
+</body>
+</html>
