@@ -96,8 +96,8 @@ exception when unique_violation then
 end;
 $$;
 
-revoke all on function public.submit_freshers_vote(text,uuid,uuid) from public;
-grant execute on function public.submit_freshers_vote(text,uuid,uuid) to anon, authenticated;
+revoke all on function public.submit_freshers_vote(text,uuid,uuid) from public, anon, authenticated;
+grant execute on function public.submit_freshers_vote(text,uuid,uuid) to service_role;
 
 -- Public result view returns names ONLY after announcement. No vote counts.
 create or replace view public.public_announced_winners as

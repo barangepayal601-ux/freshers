@@ -99,10 +99,12 @@ async function sbRest(path, options = {}) {
   const method = options.method || "GET";
   const headers = {
     apikey: serviceKey,
-    Authorization: `Bearer ${serviceKey}`,
     Accept: "application/json",
     ...(options.headers || {})
   };
+  if (!serviceKey.startsWith("sb_")) {
+    headers.Authorization = `Bearer ${serviceKey}`;
+  }
   let body;
   if (options.body !== undefined) {
     headers["Content-Type"] = "application/json";
